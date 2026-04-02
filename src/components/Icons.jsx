@@ -91,3 +91,47 @@ export const MessageSquareIcon = (props) => (
     <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
   </BaseIcon>
 );
+
+export const ZapIcon = (props) => (
+  <BaseIcon {...props}>
+    <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>
+  </BaseIcon>
+);
+
+export const SlidersIcon = (props) => (
+  <BaseIcon {...props}>
+    <line x1="4" x2="4" y1="21" y2="14"/><line x1="4" x2="4" y1="10" y2="3"/>
+    <line x1="12" x2="12" y1="21" y2="12"/><line x1="12" x2="12" y1="8" y2="3"/>
+    <line x1="20" x2="20" y1="21" y2="16"/><line x1="20" x2="20" y1="12" y2="3"/>
+    <line x1="1" x2="7" y1="14" y2="14"/><line x1="9" x2="15" y1="8" y2="8"/>
+    <line x1="17" x2="23" y1="16" y2="16"/>
+  </BaseIcon>
+);
+
+export const ThermometerIcon = (props) => (
+  <BaseIcon {...props}>
+    <path d="M14 14.76V3.5a2.5 2.5 0 0 0-5 0v11.26a4.5 4.5 0 1 0 5 0z"/>
+  </BaseIcon>
+);
+
+export const ToggleIcon = (props) => (
+  <BaseIcon {...props}>
+    <rect width="20" height="12" x="2" y="6" rx="6" ry="6"/>
+    <circle cx="16" cy="12" r="2"/>
+  </BaseIcon>
+);
+
+export const CloudIcon = (props) => (
+  <BaseIcon {...props}>
+    <path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/>
+  </BaseIcon>
+);
+
+export const RocketIcon = (props) => (
+  <BaseIcon {...props}>
+    <path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09z"/>
+    <path d="m12 15-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 0 1-4 2z"/>
+    <path d="M9 12H4s.55-3.03 2-4c1.62-1.08 5 0 5 0"/>
+    <path d="M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5"/>
+  </BaseIcon>
+);

@@ -8,16 +8,16 @@
 .nav-link.active { border-bottom-color: var(--border-strong); }
 .nav-icon { color: var(--heading); cursor: pointer; background: none; border: none; font-size: 1.5rem; }
 
-.side-nav { position: fixed; top: 64px; left: 0; width: 256px; height: calc(100vh - 64px); background-color: var(--surface-lower); padding: 2rem 1.5rem; display: none; flex-direction: column; overflow-y: auto; z-index: 40; }
+.side-nav { position: fixed; top: 64px; left: 0; width: 300px; height: calc(100vh - 64px); background-color: var(--surface-lower); padding: 2rem 1.5rem; display: none; flex-direction: column; overflow-y: auto; z-index: 40; }
 @media (min-width: 768px) { .side-nav { display: flex; } }
 .nav-section-title { font-family: var(--display); font-weight: 700; color: var(--heading); font-size: 0.875rem; letter-spacing: 0.05em; margin-bottom: 0.25rem; }
 .nav-section-subtitle { font-family: var(--display); font-size: 0.6rem; text-transform: uppercase; color: var(--secondary); opacity: 0.6; letter-spacing: 0.2em; margin-bottom: 2rem; }
-.side-nav-btn { display: flex; align-items: center; gap: 0.75rem; width: 100%; padding: 0.75rem 1rem; color: var(--text); transition: all 0.2s; cursor: pointer; border: none; background: transparent; text-align: left; }
+.side-nav-btn { display: flex; align-items: center; gap: 0.75rem; width: 100%; padding: 0.75rem 0.5rem; color: var(--text); transition: all 0.2s; cursor: pointer; border: none; background: transparent; text-align: left; font-size: 0.8rem; letter-spacing: 0.05em; font-family: var(--sans); }
 .side-nav-btn:hover { background-color: var(--surface-low); color: var(--heading); }
 .side-nav-btn.active { background-color: var(--border-strong); color: var(--heading); font-weight: 700; }
 
 .main-content { min-height: 100vh; padding: 6rem 4rem 4rem; margin-left: 0; background-color: var(--bg); display: flex; flex-direction: column; }
-@media (min-width: 768px) { .main-content { margin-left: 256px; } }
+@media (min-width: 768px) { .main-content { margin-left: 300px; } }
 
 .grid-layout { display: grid; gap: 2rem; }
 .col-12 { grid-column: span 12; }
@@ -106,3 +106,41 @@
 .home-feature-title { font-family: var(--sans); font-size: 1.5rem; font-weight: 700; color: var(--heading); margin-bottom: 1rem; }
 .home-feature-desc { font-size: 0.875rem; color: var(--text); line-height: 1.5; }
 
+/* Schematic Overrides */
+.schematic-container {
+  width: 100%;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  overflow: hidden;
+  background-color: var(--bg-deep);
+  margin-bottom: 2rem;
+}
+
+.schematic-header {
+  background-color: var(--surface-low);
+  padding: 0.75rem 1rem;
+  border-bottom: 1px solid var(--border-strong);
+}
+
+.schematic-title {
+  font-family: var(--display);
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: var(--secondary);
+}
+
+.schematic-body {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+}
+
+.schematic-svg {
+  width: 100%;
+  height: auto;
+  max-height: 500px;
+  display: block;
+}

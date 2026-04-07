@@ -36,6 +36,11 @@ export async function apiRequest(path, options = {}) {
 export const authApi = {
   getSession: () => apiRequest('/auth/session'),
   login: (payload) => apiRequest('/auth/login', { method: 'POST', body: payload }),
+  loginWithGoogle: (credential) =>
+    apiRequest('/auth/google', {
+      method: 'POST',
+      body: { credential },
+    }),
   register: (payload) => apiRequest('/auth/register', { method: 'POST', body: payload }),
   logout: () => apiRequest('/auth/logout', { method: 'POST' }),
 };

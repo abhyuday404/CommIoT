@@ -1,6 +1,6 @@
 import { createHash, randomBytes, randomUUID, scryptSync, timingSafeEqual } from 'node:crypto';
 import { createServer } from 'node:http';
-import { promises as fs } from 'node:fs';
+import { existsSync, promises as fs, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -15,6 +15,8 @@ const SESSION_COOKIE = 'commiot_session';
 const SESSION_TTL_MS = 1000 * 60 * 60 * 24 * 7;
 const MAX_BODY_SIZE = 1024 * 1024;
 const DEFAULT_PORT = 3001;
+
+loadEnvironment();
 
 const moduleBlueprint = [
   { id: 'architecture', name: 'ARCHITECTURE' },
@@ -37,6 +39,44 @@ const contentTypes = {
 };
 
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+function loadEnvironment() {
+  const envFiles = [path.join(ROOT_DIR, '.env'), path.join(ROOT_DIR, '.env.local')];
+
+  for (const envPath of envFiles) {
+    if (!existsSync(envPath)) {
+      continue;
+    }
+
+    const source = readFileSync(envPath, 'utf8');
+    for (const rawLine of source.split(/\r?\n/)) {
+      const line = rawLine.trim();
+      if (!line || line.startsWith('#')) {
+        continue;
+      }
+
+      const separatorIndex = line.indexOf('=');
+      if (separatorIndex === -1) {
+        continue;
+      }
+
+      const key = line.slice(0, separatorIndex).trim();
+      if (!key || process.env[key] !== undefined) {
+        continue;
+      }
+
+      let value = line.slice(separatorIndex + 1).trim();
+      if (
+        (value.startsWith('"') && value.endsWith('"')) ||
+        (value.startsWith("'") && value.endsWith("'"))
+      ) {
+        value = value.slice(1, -1);
+      }
+
+      process.env[key] = value;
+    }
+  }
+}
 
 async function ensureStoreFile() {
   await fs.mkdir(DATA_DIR, { recursive: true });
@@ -174,8 +214,24 @@ function sanitizeUser(user) {
     id: user.id,
     email: user.email,
     displayName: user.displayName,
+    avatarUrl: user.avatarUrl ?? null,
+    authMethods: getUserAuthMethods(user),
     createdAt: user.createdAt,
   };
+}
+
+function getUserAuthMethods(user) {
+  const methods = [];
+
+  if (user.passwordHash && user.passwordSalt) {
+    methods.push('password');
+  }
+
+  if (user.googleSubject) {
+    methods.push('google');
+  }
+
+  return methods;
 }
 
 function getSessionRecord(store, req) {
@@ -298,6 +354,67 @@ function validateTutorialPayload(payload) {
   return null;
 }
 
+function getGoogleClientIds() {
+  return (process.env.GOOGLE_CLIENT_ID ?? process.env.VITE_GOOGLE_CLIENT_ID ?? '')
+    .split(',')
+    .map((value) => value.trim())
+    .filter(Boolean);
+}
+
+async function verifyGoogleCredential(credential) {
+  if (!credential || typeof credential !== 'string') {
+    throw new Error('Google credential is required.');
+  }
+
+  const clientIds = getGoogleClientIds();
+  if (clientIds.length === 0) {
+    throw new Error('Google auth is not configured on the server.');
+  }
+
+  const response = await fetch(`https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(credential)}`);
+  let payload = null;
+
+  try {
+    payload = await response.json();
+  } catch {
+    payload = null;
+  }
+
+  if (!response.ok || !payload) {
+    throw new Error('Google token verification failed.');
+  }
+
+  const audience = typeof payload.aud === 'string' ? payload.aud.trim() : '';
+  if (!clientIds.includes(audience)) {
+    throw new Error('Google token audience mismatch.');
+  }
+
+  if (payload.iss !== 'accounts.google.com' && payload.iss !== 'https://accounts.google.com') {
+    throw new Error('Google token issuer mismatch.');
+  }
+
+  if (payload.email_verified !== true && payload.email_verified !== 'true') {
+    throw new Error('Google account email is not verified.');
+  }
+
+  if (typeof payload.sub !== 'string' || typeof payload.email !== 'string') {
+    throw new Error('Google account data is incomplete.');
+  }
+
+  const email = payload.email.trim().toLowerCase();
+  const fallbackName = email.split('@')[0];
+
+  return {
+    email,
+    subject: payload.sub,
+    displayName:
+      (typeof payload.name === 'string' && payload.name.trim()) ||
+      (typeof payload.given_name === 'string' && payload.given_name.trim()) ||
+      fallbackName,
+    avatarUrl: typeof payload.picture === 'string' && payload.picture.trim() ? payload.picture.trim() : null,
+  };
+}
+
 function maybeServeStaticAsset(res, pathname) {
   if (pathname.startsWith('/api')) {
     return false;
@@ -392,8 +509,13 @@ async function handleRequest(req, res) {
     const sessionToken = randomBytes(32).toString('hex');
 
     const user = await updateStore(async (store) => {
-      if (store.users.some((candidate) => candidate.email === email)) {
-        throw new Error('An account with that email already exists.');
+      const existingUser = store.users.find((candidate) => candidate.email === email);
+      if (existingUser) {
+        throw new Error(
+          existingUser.googleSubject
+            ? 'An account with that email already exists. Sign in with Google.'
+            : 'An account with that email already exists.',
+        );
       }
 
       const passwordRecord = createPasswordRecord(payload.password);
@@ -446,7 +568,15 @@ async function handleRequest(req, res) {
 
     const user = await updateStore(async (store) => {
       const existingUser = store.users.find((candidate) => candidate.email === email);
-      if (!existingUser || !verifyPassword(payload.password, existingUser)) {
+      if (!existingUser) {
+        throw new Error('Invalid email or password.');
+      }
+
+      if (!existingUser.passwordHash || !existingUser.passwordSalt) {
+        throw new Error('This account uses Google sign-in.');
+      }
+
+      if (!verifyPassword(payload.password, existingUser)) {
         throw new Error('Invalid email or password.');
       }
 
@@ -460,6 +590,77 @@ async function handleRequest(req, res) {
       });
 
       return existingUser;
+    });
+
+    sendJson(
+      res,
+      200,
+      {
+        authenticated: true,
+        user: sanitizeUser(user),
+      },
+      {
+        'Set-Cookie': serializeCookie(SESSION_COOKIE, sessionToken),
+      },
+    );
+    return;
+  }
+
+  if (pathname === '/api/auth/google' && req.method === 'POST') {
+    const payload = await readJsonBody(req);
+    const googleUser = await verifyGoogleCredential(payload.credential);
+    const sessionToken = randomBytes(32).toString('hex');
+
+    const user = await updateStore(async (store) => {
+      const existingBySubject = store.users.find((candidate) => candidate.googleSubject === googleUser.subject) ?? null;
+      const existingByEmail = store.users.find((candidate) => candidate.email === googleUser.email) ?? null;
+
+      if (
+        existingBySubject &&
+        existingBySubject.email !== googleUser.email &&
+        existingByEmail &&
+        existingByEmail.id !== existingBySubject.id
+      ) {
+        throw new Error('Google account is already linked to another user.');
+      }
+
+      if (existingByEmail && existingByEmail.googleSubject && existingByEmail.googleSubject !== googleUser.subject) {
+        throw new Error('This email is already linked to a different Google account.');
+      }
+
+      const now = new Date().toISOString();
+      const nextUser = existingBySubject ?? existingByEmail;
+
+      if (nextUser) {
+        nextUser.email = googleUser.email;
+        nextUser.displayName = nextUser.displayName || googleUser.displayName;
+        nextUser.googleSubject = googleUser.subject;
+        nextUser.avatarUrl = googleUser.avatarUrl;
+      } else {
+        store.users.push({
+          id: randomUUID(),
+          displayName: googleUser.displayName,
+          email: googleUser.email,
+          avatarUrl: googleUser.avatarUrl,
+          googleSubject: googleUser.subject,
+          createdAt: now,
+          modules: createDefaultModules(),
+        });
+      }
+
+      const signedInUser =
+        nextUser ?? store.users.find((candidate) => candidate.googleSubject === googleUser.subject);
+
+      store.sessions = store.sessions.filter((session) => session.userId !== signedInUser.id);
+      store.sessions.push({
+        id: randomUUID(),
+        userId: signedInUser.id,
+        tokenHash: hashToken(sessionToken),
+        createdAt: now,
+        expiresAt: new Date(Date.now() + SESSION_TTL_MS).toISOString(),
+      });
+
+      return signedInUser;
     });
 
     sendJson(

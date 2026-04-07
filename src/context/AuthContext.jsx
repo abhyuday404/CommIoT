@@ -37,6 +37,12 @@ export function AuthProvider({ children }) {
     return session.user;
   }
 
+  async function loginWithGoogle(credential) {
+    const session = await authApi.loginWithGoogle(credential);
+    startTransition(() => setUser(session.user));
+    return session.user;
+  }
+
   async function register(payload) {
     const session = await authApi.register(payload);
     startTransition(() => setUser(session.user));
@@ -60,6 +66,7 @@ export function AuthProvider({ children }) {
         user,
         booting,
         login,
+        loginWithGoogle,
         logout,
         refreshSession,
         register,

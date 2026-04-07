@@ -1,7 +1,11 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { CpuIcon, LockIcon, NetworkIcon, ServerIcon, WifiIcon } from '../components/Icons';
 import { useAuth } from '../context/useAuth';
 import { profileApi, siteApi } from '../lib/api';
+
+const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID ?? '';
+const GOOGLE_SCRIPT_SRC = 'https://accounts.google.com/gsi/client';
+let googleScriptPromise;
 
 const authModes = {
   login: {
@@ -47,8 +51,41 @@ function formatDate(dateString) {
   }).format(new Date(dateString));
 }
 
+function loadGoogleScript() {
+  if (typeof window === 'undefined') {
+    return Promise.resolve(null);
+  }
+
+  if (window.google?.accounts?.id) {
+    return Promise.resolve(window.google);
+  }
+
+  if (googleScriptPromise) {
+    return googleScriptPromise;
+  }
+
+  googleScriptPromise = new Promise((resolve, reject) => {
+    const existingScript = document.querySelector(`script[src="${GOOGLE_SCRIPT_SRC}"]`);
+    if (existingScript) {
+      existingScript.addEventListener('load', () => resolve(window.google), { once: true });
+      existingScript.addEventListener('error', () => reject(new Error('Google Identity Services failed to load.')), { once: true });
+      return;
+    }
+
+    const script = document.createElement('script');
+    script.src = GOOGLE_SCRIPT_SRC;
+    script.async = true;
+    script.defer = true;
+    script.onload = () => resolve(window.google);
+    script.onerror = () => reject(new Error('Google Identity Services failed to load.'));
+    document.head.appendChild(script);
+  });
+
+  return googleScriptPromise;
+}
+
 export function ProfilePage({ navigate }) {
-  const { booting, login, logout, register, user } = useAuth();
+  const { booting, login, loginWithGoogle, logout, register, user } = useAuth();
   const [mode, setMode] = useState('login');
   const [authForm, setAuthForm] = useState(emptyAuthForms);
   const [authState, setAuthState] = useState({ busy: false, error: '' });
@@ -58,6 +95,11 @@ export function ProfilePage({ navigate }) {
   const [tutorialForm, setTutorialForm] = useState(emptyTutorialForm);
   const [tutorialState, setTutorialState] = useState({ busy: false, error: '', success: '' });
   const [health, setHealth] = useState(null);
+  const [googleState, setGoogleState] = useState({
+    ready: false,
+    error: GOOGLE_CLIENT_ID ? '' : 'Google sign-in is unavailable until VITE_GOOGLE_CLIENT_ID is configured.',
+  });
+  const googleButtonRef = useRef(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -114,6 +156,67 @@ export function ProfilePage({ navigate }) {
       cancelled = true;
     };
   }, [user]);
+
+  useEffect(() => {
+    const buttonElement = googleButtonRef.current;
+
+    if (user || !GOOGLE_CLIENT_ID || !buttonElement) {
+      return undefined;
+    }
+
+    let cancelled = false;
+
+    async function initializeGoogle() {
+      try {
+        await loadGoogleScript();
+        if (cancelled || !window.google?.accounts?.id) {
+          return;
+        }
+
+        buttonElement.innerHTML = '';
+        const buttonWidth = Math.max(240, Math.min(360, Math.floor(buttonElement.clientWidth || 360)));
+        window.google.accounts.id.initialize({
+          client_id: GOOGLE_CLIENT_ID,
+          callback: async (response) => {
+            if (!response.credential) {
+              setAuthState({ busy: false, error: 'Google sign-in did not return a credential.' });
+              return;
+            }
+
+            setAuthState({ busy: true, error: '' });
+
+            try {
+              await loginWithGoogle(response.credential);
+              setAuthForm(emptyAuthForms);
+              setAuthState({ busy: false, error: '' });
+            } catch (requestError) {
+              setAuthState({ busy: false, error: requestError.message });
+            }
+          },
+        });
+        window.google.accounts.id.renderButton(buttonElement, {
+          theme: 'outline',
+          size: 'large',
+          width: buttonWidth,
+          text: mode === 'register' ? 'signup_with' : 'signin_with',
+          shape: 'rectangular',
+          logo_alignment: 'left',
+        });
+        setGoogleState({ ready: true, error: '' });
+      } catch (error) {
+        if (!cancelled) {
+          setGoogleState({ ready: false, error: error.message });
+        }
+      }
+    }
+
+    initializeGoogle();
+
+    return () => {
+      cancelled = true;
+      buttonElement.innerHTML = '';
+    };
+  }, [loginWithGoogle, mode, user]);
 
   async function handleAuthSubmit(event) {
     event.preventDefault();
@@ -201,7 +304,19 @@ export function ProfilePage({ navigate }) {
               Passwords are hashed server-side with scrypt and sessions are stored in an `HttpOnly` cookie scoped to this local control plane.
             </p>
 
+            <div className="auth-divider">
+              <span>GOOGLE IDENTITY</span>
+            </div>
+            <div className={`google-auth-shell ${authState.busy ? 'busy' : ''}`}>
+              <div className="google-auth-button" ref={googleButtonRef} />
+            </div>
+            {!googleState.ready && !googleState.error ? <div className="status-banner compact">LOADING GOOGLE SIGN-IN...</div> : null}
+            {googleState.error ? <div className="status-banner error compact">{googleState.error}</div> : null}
+
             <form className="auth-form" onSubmit={handleAuthSubmit}>
+              <div className="auth-divider">
+                <span>EMAIL PASSWORD</span>
+              </div>
               {mode === 'register' ? (
                 <>
                   <label className="field-label" htmlFor="display-name">

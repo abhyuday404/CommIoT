@@ -1,80 +1,468 @@
-import React from 'react';
-import { CpuIcon, NetworkIcon, WifiIcon, ServerIcon, LockIcon } from '../components/Icons';
+import React, { useEffect, useState } from 'react';
+import { CpuIcon, LockIcon, NetworkIcon, ServerIcon, WifiIcon } from '../components/Icons';
+import { useAuth } from '../context/useAuth';
+import { profileApi, siteApi } from '../lib/api';
 
-export function ProfilePage() {
-  const metrics = [
-    { label: 'CURRICULUM', value: '4/5', text: 'MODULES' },
-    { label: 'TELEMETRY', value: '<12ms', text: 'LATENCY' },
-    { label: 'NETWORK', value: 'MESH', text: 'TOPOLOGY' }
-  ];
+const authModes = {
+  login: {
+    heading: 'OPERATOR SIGN IN',
+    button: 'AUTHENTICATE',
+  },
+  register: {
+    heading: 'CREATE OPERATOR',
+    button: 'REGISTER ACCOUNT',
+  },
+};
 
-  const modules = [
-    { name: 'ARCHITECTURE', status: 'CLEARED', icon: <ServerIcon size={20}/>, c: 'var(--primary)' },
-    { name: 'CONNECTIVITY', status: 'CLEARED', icon: <WifiIcon size={20}/>, c: 'var(--primary)' },
-    { name: 'SECURITY', status: 'CLEARED', icon: <LockIcon size={20}/>, c: 'var(--primary)' },
-    { name: 'RTOS L1', status: 'CLEARED', icon: <CpuIcon size={20}/>, c: 'var(--primary)' },
-    { name: 'TOPOLOGY', status: 'PENDING', icon: <NetworkIcon size={20}/>, c: 'var(--border-strong)' }
-  ];
+const moduleIcons = {
+  architecture: <ServerIcon size={20} />,
+  connectivity: <WifiIcon size={20} />,
+  security: <LockIcon size={20} />,
+  'rtos-l1': <CpuIcon size={20} />,
+  topology: <NetworkIcon size={20} />,
+};
+
+const emptyAuthForms = {
+  login: {
+    email: '',
+    password: '',
+  },
+  register: {
+    displayName: '',
+    email: '',
+    password: '',
+  },
+};
+
+const emptyTutorialForm = {
+  title: '',
+  summary: '',
+  category: 'Architecture',
+  level: 'Intermediate',
+};
+
+function formatDate(dateString) {
+  return new Intl.DateTimeFormat('en-US', {
+    dateStyle: 'medium',
+  }).format(new Date(dateString));
+}
+
+export function ProfilePage({ navigate }) {
+  const { booting, login, logout, register, user } = useAuth();
+  const [mode, setMode] = useState('login');
+  const [authForm, setAuthForm] = useState(emptyAuthForms);
+  const [authState, setAuthState] = useState({ busy: false, error: '' });
+  const [profile, setProfile] = useState(null);
+  const [profileError, setProfileError] = useState('');
+  const [profileLoading, setProfileLoading] = useState(false);
+  const [tutorialForm, setTutorialForm] = useState(emptyTutorialForm);
+  const [tutorialState, setTutorialState] = useState({ busy: false, error: '', success: '' });
+  const [health, setHealth] = useState(null);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadHealth() {
+      try {
+        const payload = await siteApi.getHealth();
+        if (!cancelled) {
+          setHealth(payload);
+        }
+      } catch {
+        if (!cancelled) {
+          setHealth(null);
+        }
+      }
+    }
+
+    loadHealth();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!user) {
+      setProfile(null);
+      return undefined;
+    }
+
+    let cancelled = false;
+
+    async function loadProfile() {
+      setProfileLoading(true);
+      setProfileError('');
+
+      try {
+        const payload = await profileApi.getProfile();
+        if (!cancelled) {
+          setProfile(payload);
+        }
+      } catch (requestError) {
+        if (!cancelled) {
+          setProfileError(requestError.message);
+        }
+      } finally {
+        if (!cancelled) {
+          setProfileLoading(false);
+        }
+      }
+    }
+
+    loadProfile();
+    return () => {
+      cancelled = true;
+    };
+  }, [user]);
+
+  async function handleAuthSubmit(event) {
+    event.preventDefault();
+    setAuthState({ busy: true, error: '' });
+
+    try {
+      if (mode === 'login') {
+        await login(authForm.login);
+      } else {
+        await register(authForm.register);
+      }
+
+      setAuthForm(emptyAuthForms);
+      setAuthState({ busy: false, error: '' });
+    } catch (requestError) {
+      setAuthState({ busy: false, error: requestError.message });
+    }
+  }
+
+  async function handleModuleToggle(moduleId) {
+    setProfileLoading(true);
+    setProfileError('');
+
+    try {
+      const payload = await profileApi.toggleModule(moduleId);
+      setProfile(payload);
+    } catch (requestError) {
+      setProfileError(requestError.message);
+    } finally {
+      setProfileLoading(false);
+    }
+  }
+
+  async function handleTutorialSubmit(event) {
+    event.preventDefault();
+    setTutorialState({ busy: true, error: '', success: '' });
+
+    try {
+      await profileApi.createTutorial(tutorialForm);
+      const payload = await profileApi.getProfile();
+      setProfile(payload);
+      setTutorialForm(emptyTutorialForm);
+      setTutorialState({ busy: false, error: '', success: 'Tutorial contribution stored.' });
+    } catch (requestError) {
+      setTutorialState({ busy: false, error: requestError.message, success: '' });
+    }
+  }
+
+  async function handleLogout() {
+    await logout();
+    navigate('/');
+  }
+
+  if (!user) {
+    const activeForm = authForm[mode];
+
+    return (
+      <div className="main-content">
+        <header className="page-header">
+          <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', marginBottom: '1rem' }}>
+            <div style={{ height: '2px', width: '3rem', backgroundColor: 'var(--primary)' }} />
+            <span className="page-eyebrow" style={{ marginBottom: 0 }}>
+              SYS_ADMIN // ANONYMOUS
+            </span>
+          </div>
+          <h1 className="page-title">AUTH PORTAL</h1>
+          <p className="page-subtitle" style={{ maxWidth: '42rem' }}>
+            Authenticate against the local CommIoT API to unlock posting, tutorial submissions, and persisted profile telemetry.
+          </p>
+        </header>
+
+        <div className="profile-layout">
+          <section className="auth-panel auth-panel-wide">
+            <div className="auth-switches">
+              <button className={`auth-tab ${mode === 'login' ? 'active' : ''}`} onClick={() => setMode('login')}>
+                SIGN IN
+              </button>
+              <button className={`auth-tab ${mode === 'register' ? 'active' : ''}`} onClick={() => setMode('register')}>
+                REGISTER
+              </button>
+            </div>
+
+            <h2 className="sidebar-title">{authModes[mode].heading}</h2>
+            <p className="sidebar-copy">
+              Passwords are hashed server-side with scrypt and sessions are stored in an `HttpOnly` cookie scoped to this local control plane.
+            </p>
+
+            <form className="auth-form" onSubmit={handleAuthSubmit}>
+              {mode === 'register' ? (
+                <>
+                  <label className="field-label" htmlFor="display-name">
+                    Display Name
+                  </label>
+                  <input
+                    id="display-name"
+                    className="field-input"
+                    value={activeForm.displayName}
+                    onChange={(event) =>
+                      setAuthForm((current) => ({
+                        ...current,
+                        register: { ...current.register, displayName: event.target.value },
+                      }))
+                    }
+                  />
+                </>
+              ) : null}
+              <label className="field-label" htmlFor="email">
+                Email
+              </label>
+              <input
+                id="email"
+                className="field-input"
+                type="email"
+                autoComplete="email"
+                value={activeForm.email}
+                onChange={(event) =>
+                  setAuthForm((current) => ({
+                    ...current,
+                    [mode]: { ...current[mode], email: event.target.value },
+                  }))
+                }
+              />
+              <label className="field-label" htmlFor="password">
+                Password
+              </label>
+              <input
+                id="password"
+                className="field-input"
+                type="password"
+                autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+                value={activeForm.password}
+                onChange={(event) =>
+                  setAuthForm((current) => ({
+                    ...current,
+                    [mode]: { ...current[mode], password: event.target.value },
+                  }))
+                }
+              />
+              {authState.error ? <div className="status-banner error compact">{authState.error}</div> : null}
+              <button className="btn-primary" type="submit" disabled={authState.busy || booting}>
+                {authState.busy ? 'PROCESSING...' : authModes[mode].button}
+              </button>
+            </form>
+          </section>
+
+          <aside className="auth-panel">
+            <p className="page-eyebrow" style={{ marginBottom: '0.75rem' }}>
+              CONTROL PLANE
+            </p>
+            <h2 className="sidebar-title">BACKEND STATUS</h2>
+            <div className="status-stack">
+              <div className="status-row">
+                <span>API</span>
+                <strong>{health?.ok ? 'ONLINE' : 'UNKNOWN'}</strong>
+              </div>
+              <div className="status-row">
+                <span>THREADS</span>
+                <strong>{health?.threadCount ?? '--'}</strong>
+              </div>
+              <div className="status-row">
+                <span>TUTORIALS</span>
+                <strong>{health?.tutorialCount ?? '--'}</strong>
+              </div>
+              <div className="status-row">
+                <span>OPERATORS</span>
+                <strong>{health?.userCount ?? '--'}</strong>
+              </div>
+            </div>
+            <button className="btn-secondary" onClick={() => navigate('/forum')}>
+              VIEW FORUM
+            </button>
+          </aside>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="main-content">
       <header className="page-header">
         <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', marginBottom: '1rem' }}>
-          <div style={{ height: '2px', width: '3rem', backgroundColor: 'var(--primary)' }}></div>
-          <span className="page-eyebrow" style={{ marginBottom: 0 }}>SYS_ADMIN // IDENTIFIED</span>
+          <div style={{ height: '2px', width: '3rem', backgroundColor: 'var(--primary)' }} />
+          <span className="page-eyebrow" style={{ marginBottom: 0 }}>
+            SYS_ADMIN // IDENTIFIED
+          </span>
         </div>
         <h1 className="page-title">USER PORTAL</h1>
         <p className="page-subtitle" style={{ maxWidth: '42rem' }}>
-          Tracking your navigation through the CommIoT edge pipeline. Verify learning metrics or inject custom technical patterns into the archive.
+          Live operator telemetry sourced from the backend. Track module progression, publish tutorials, and review your authored discussion threads.
         </p>
       </header>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: '4rem' }}>
-        {/* Progression Analytics */}
-        <section>
-          <h2 className="hero-eyebrow" style={{ marginBottom: '1.5rem' }}>LEARNING TELEMETRY</h2>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '1rem', marginBottom: '3rem' }}>
-            {metrics.map((m, i) => (
-              <div key={i} style={{ border: '1px solid var(--border-strong)', padding: '2rem 1.5rem', backgroundColor: 'var(--surface-low)', display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-                <span style={{ fontSize: '0.625rem', fontFamily: 'var(--display)', color: 'var(--text)', opacity: 0.6, letterSpacing: '0.1em' }}>{m.label}</span>
-                <span style={{ fontSize: '2.5rem', fontFamily: 'var(--sans)', fontWeight: '800', lineHeight: 1 }}>{m.value}</span>
-                <span style={{ fontSize: '0.75rem', color: 'var(--primary)', fontWeight: '600' }}>{m.text}</span>
-              </div>
-            ))}
-          </div>
+      <section className="profile-topline">
+        <div>
+          <span className="page-eyebrow" style={{ marginBottom: '0.5rem', display: 'block' }}>
+            OPERATOR
+          </span>
+          <h2 className="profile-identity">{profile?.user.displayName ?? user.displayName}</h2>
+          <p className="sidebar-copy">{profile?.user.email ?? user.email}</p>
+        </div>
+        <div className="profile-actions">
+          <button className="btn-secondary" onClick={() => navigate('/forum')}>
+            OPEN FORUM
+          </button>
+          <button className="btn-primary" onClick={handleLogout}>
+            SIGN OUT
+          </button>
+        </div>
+      </section>
 
-          <h2 className="hero-eyebrow" style={{ marginBottom: '1.5rem' }}>MODULE COMPLETION MATRIX</h2>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-            {modules.map((mod, i) => (
-              <div key={i} style={{ display: 'flex', border: '1px solid var(--border)', backgroundColor: 'var(--bg)', padding: '1rem 2rem', alignItems: 'center', justifyContent: 'space-between', borderLeft: `4px solid ${mod.c}` }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '1.5rem' }}>
-                  <span style={{ color: mod.c }}>{mod.icon}</span>
-                  <span style={{ fontFamily: 'var(--sans)', fontSize: '1rem', fontWeight: 600 }}>{mod.name}</span>
-                </div>
-                <span style={{ fontFamily: 'var(--display)', fontSize: '0.625rem', letterSpacing: '0.1em', padding: '0.25rem 0.5rem', border: `1px solid ${mod.c}`, color: mod.c }}>
-                  {mod.status}
-                </span>
-              </div>
-            ))}
-          </div>
-        </section>
+      {profileError ? <div className="status-banner error">{profileError}</div> : null}
+      {profileLoading ? <div className="status-banner">SYNCING PROFILE STATE...</div> : null}
 
-        {/* Community Contributions */}
-        <section style={{ borderTop: '1px solid var(--border)', paddingTop: '4rem' }}>
-          <h2 className="hero-eyebrow" style={{ marginBottom: '1.5rem' }}>YOUR ARCHIVE REPOSITORY</h2>
-          
-          <div style={{ padding: '3rem', border: '1px dashed var(--border-strong)', backgroundColor: 'var(--surface-low)', display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center' }}>
-            <span style={{ fontSize: '3rem', opacity: 0.2, marginBottom: '1rem' }}>+</span>
-            <h3 style={{ fontFamily: 'var(--sans)', fontSize: '1.25rem', marginBottom: '1rem' }}>Initiate Technical Upload</h3>
-            <p style={{ fontSize: '0.875rem', opacity: 0.7, maxWidth: '28rem', marginBottom: '2rem' }}>
-              Distribute your edge architecture patterns to the CommIoT grid. Contributions are authenticated and verified by the community.
-            </p>
-            <button className="btn-primary" onClick={() => alert('INITIALIZATION: File upload dialog simulated.')}>
-              ADD TUTORIAL
-            </button>
+      <div className="metric-grid">
+        {(profile?.metrics ?? []).map((metric) => (
+          <div key={metric.label} className="metric-card">
+            <span className="metric-label">{metric.label}</span>
+            <span className="metric-value">{metric.value}</span>
+            <span className="metric-footnote">{metric.text}</span>
           </div>
-        </section>
+        ))}
       </div>
+
+      <div className="profile-layout profile-layout-authenticated">
+        <section>
+          <h2 className="hero-eyebrow" style={{ marginBottom: '1.5rem' }}>
+            MODULE COMPLETION MATRIX
+          </h2>
+          <div className="module-list">
+            {(profile?.modules ?? []).map((module) => (
+              <div key={module.id} className="module-card">
+                <div style={{ display: 'flex', alignItems: 'center', gap: '1.5rem' }}>
+                  <span style={{ color: module.status === 'CLEARED' ? 'var(--primary)' : 'var(--border-strong)' }}>
+                    {moduleIcons[module.id]}
+                  </span>
+                  <div>
+                    <div className="module-name">{module.name}</div>
+                    <div className="module-date">{module.completedAt ? `Updated ${formatDate(module.completedAt)}` : 'Awaiting completion'}</div>
+                  </div>
+                </div>
+                <button className={`module-status ${module.status === 'CLEARED' ? 'complete' : ''}`} onClick={() => handleModuleToggle(module.id)}>
+                  {module.status}
+                </button>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        <aside className="auth-panel">
+          <p className="page-eyebrow" style={{ marginBottom: '0.75rem' }}>
+            NEW CONTRIBUTION
+          </p>
+          <h2 className="sidebar-title">PUBLISH TUTORIAL</h2>
+          <p className="sidebar-copy">Store a tutorial in the backend archive and surface it immediately in your dashboard history.</p>
+          <form className="auth-form" onSubmit={handleTutorialSubmit}>
+            <label className="field-label" htmlFor="tutorial-title">
+              Title
+            </label>
+            <input
+              id="tutorial-title"
+              className="field-input"
+              value={tutorialForm.title}
+              onChange={(event) => setTutorialForm((current) => ({ ...current, title: event.target.value }))}
+            />
+            <label className="field-label" htmlFor="tutorial-summary">
+              Summary
+            </label>
+            <textarea
+              id="tutorial-summary"
+              className="field-input field-textarea"
+              value={tutorialForm.summary}
+              onChange={(event) => setTutorialForm((current) => ({ ...current, summary: event.target.value }))}
+            />
+            <label className="field-label" htmlFor="tutorial-category">
+              Category
+            </label>
+            <input
+              id="tutorial-category"
+              className="field-input"
+              value={tutorialForm.category}
+              onChange={(event) => setTutorialForm((current) => ({ ...current, category: event.target.value }))}
+            />
+            <label className="field-label" htmlFor="tutorial-level">
+              Level
+            </label>
+            <select
+              id="tutorial-level"
+              className="field-input"
+              value={tutorialForm.level}
+              onChange={(event) => setTutorialForm((current) => ({ ...current, level: event.target.value }))}
+            >
+              <option>Beginner</option>
+              <option>Intermediate</option>
+              <option>Advanced</option>
+            </select>
+            {tutorialState.error ? <div className="status-banner error compact">{tutorialState.error}</div> : null}
+            {tutorialState.success ? <div className="status-banner compact">{tutorialState.success}</div> : null}
+            <button className="btn-primary" type="submit" disabled={tutorialState.busy}>
+              {tutorialState.busy ? 'WRITING...' : 'ADD TUTORIAL'}
+            </button>
+          </form>
+        </aside>
+      </div>
+
+      <section style={{ borderTop: '1px solid var(--border)', paddingTop: '4rem' }}>
+        <h2 className="hero-eyebrow" style={{ marginBottom: '1.5rem' }}>
+          YOUR ARCHIVE REPOSITORY
+        </h2>
+
+        <div className="profile-history-grid">
+          <div className="history-panel">
+            <div className="history-heading">Tutorial Submissions</div>
+            {(profile?.tutorials?.length ?? 0) === 0 ? (
+              <p className="history-empty">No tutorials submitted yet.</p>
+            ) : (
+              profile.tutorials.map((tutorial) => (
+                <article key={tutorial.id} className="history-entry">
+                  <h3>{tutorial.title}</h3>
+                  <p>{tutorial.summary}</p>
+                  <div className="thread-meta">
+                    <span>{tutorial.category}</span>
+                    <span>{tutorial.level}</span>
+                    <span>{formatDate(tutorial.createdAt)}</span>
+                  </div>
+                </article>
+              ))
+            )}
+          </div>
+
+          <div className="history-panel">
+            <div className="history-heading">Authored Threads</div>
+            {(profile?.threads?.length ?? 0) === 0 ? (
+              <p className="history-empty">No forum threads authored yet.</p>
+            ) : (
+              profile.threads.map((thread) => (
+                <article key={thread.id} className="history-entry">
+                  <h3>{thread.title}</h3>
+                  <p>{thread.summary}</p>
+                  <div className="thread-meta">
+                    <span>{thread.category}</span>
+                    <span>{thread.status}</span>
+                    <span>{formatDate(thread.createdAt)}</span>
+                  </div>
+                </article>
+              ))
+            )}
+          </div>
+        </div>
+      </section>
     </div>
   );
 }

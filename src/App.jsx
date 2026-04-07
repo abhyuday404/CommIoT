@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import './App.css';
 import { Navigation } from './components/Navigation';
 import { DocsPage } from './pages/DocsPage';
@@ -43,8 +43,8 @@ function App() {
       {path === '/' && <HomePage navigate={navigate} />}
       {path.startsWith('/docs') && <DocsPage path={path} navigate={navigate} />}
       {path === '/tutorials' && <TutorialsPage navigate={navigate} />}
-      {path === '/forum' && <ForumPage />}
-      {path === '/profile' && <ProfilePage />}
+      {path === '/forum' && <ForumPage navigate={navigate} />}
+      {path === '/profile' && <ProfilePage navigate={navigate} />}
     </div>
   );
 }

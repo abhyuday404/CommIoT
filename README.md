@@ -1,16 +1,35 @@
-# React + Vite
+# CommIoT
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+CommIoT is now a Vite + React frontend backed by a lightweight local Node API.
 
-Currently, two official plugins are available:
+## What Was Added
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+- Server-side auth with hashed passwords via `scrypt`
+- Session cookies stored as `HttpOnly` cookies
+- Persistent JSON-backed storage for users, sessions, forum threads, and tutorial submissions
+- Protected profile and contribution endpoints
+- Live forum search/sort and authenticated thread publishing
+- Auth-aware profile dashboard with module progress and tutorial submission
 
-## React Compiler
+## Run It
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+Start the API in one terminal:
 
-## Expanding the ESLint configuration
+```bash
+npm run server
+```
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+Start the frontend in another:
+
+```bash
+npm run dev
+```
+
+The Vite dev server proxies `/api` requests to `http://localhost:3001`.
+
+## Data Storage
+
+- Seed data lives in `server/data/seed.json`
+- Runtime data is written to `server/data/runtime-store.json`
+
+`runtime-store.json` is ignored by git so local auth/forum activity does not dirty the repo.

@@ -5,4 +5,9 @@ import react from '@vitejs/plugin-react'
 // Restarting Dev Server Cache
 export default defineConfig({
   plugins: [react()],
+  server: {
+    proxy: {
+      '/api': 'http://localhost:3001',
+    },
+  },
 })

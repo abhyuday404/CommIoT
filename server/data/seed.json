@@ -1,0 +1,108 @@
+{
+  "users": [],
+  "sessions": [],
+  "forumThreads": [
+    {
+      "id": "thread-spi-clocks",
+      "category": "Hardware Interfacing",
+      "title": "Optimizing SPI clock speeds for ultra-low power ESP32-C3 sensors",
+      "summary": "Field notes on balancing burst throughput against current draw when the radio sleeps between telemetry windows.",
+      "authorId": null,
+      "authorName": "K_ALEXANDER",
+      "replyCount": 42,
+      "status": "RESOLVED",
+      "tags": [
+        "esp32-c3",
+        "spi",
+        "power"
+      ],
+      "createdAt": "2026-03-18T08:30:00.000Z"
+    },
+    {
+      "id": "thread-dma-latency",
+      "category": "Hardware Interfacing",
+      "title": "DMA transfer latency in STM32H7 series under memory contention",
+      "summary": "Benchmarks and mitigation patterns for multi-buffer capture pipelines that saturate SRAM and D-cache.",
+      "authorId": null,
+      "authorName": "M_VOID",
+      "replyCount": 156,
+      "status": "ARCHIVED",
+      "tags": [
+        "stm32h7",
+        "dma",
+        "latency"
+      ],
+      "createdAt": "2026-03-12T11:00:00.000Z"
+    },
+    {
+      "id": "thread-ota-bootloader",
+      "category": "Hardware Interfacing",
+      "title": "Custom bootloader design for encrypted OTA firmware updates",
+      "summary": "A secure dual-bank deployment flow with signed manifests, staged rollback, and watchdog-safe activation.",
+      "authorId": null,
+      "authorName": "SIGMA_9",
+      "replyCount": 89,
+      "status": "ACTIVE",
+      "tags": [
+        "ota",
+        "bootloader",
+        "security"
+      ],
+      "createdAt": "2026-03-09T14:45:00.000Z"
+    },
+    {
+      "id": "thread-lorawan-nbiot",
+      "category": "Connectivity Protocols",
+      "title": "LoRaWAN vs NB-IoT for metropolitan smart-grid telemetry",
+      "summary": "Coverage, battery economics, and message durability tradeoffs across dense urban edge deployments.",
+      "authorId": null,
+      "authorName": "GRID_TECH",
+      "replyCount": 211,
+      "status": "TRENDING",
+      "tags": [
+        "lorawan",
+        "nb-iot",
+        "smart-grid"
+      ],
+      "createdAt": "2026-03-05T09:15:00.000Z"
+    },
+    {
+      "id": "thread-mqtt-shared-subs",
+      "category": "Connectivity Protocols",
+      "title": "MQTT 5 shared subscriptions in high-throughput telemetry pipelines",
+      "summary": "Operational notes from scaling consumer groups while preserving delivery semantics and retry visibility.",
+      "authorId": null,
+      "authorName": "PROTO_J",
+      "replyCount": 34,
+      "status": "RESOLVED",
+      "tags": [
+        "mqtt",
+        "telemetry",
+        "throughput"
+      ],
+      "createdAt": "2026-03-01T18:20:00.000Z"
+    }
+  ],
+  "tutorials": [
+    {
+      "id": "tutorial-mesh-ota",
+      "title": "Rolling OTA recovery patterns for unstable mesh topologies",
+      "summary": "A hardened rollout checklist for constrained nodes that lose uplink mid-upgrade.",
+      "category": "Deployment",
+      "level": "Advanced",
+      "authorId": null,
+      "authorName": "OPS_VECTOR",
+      "createdAt": "2026-03-22T07:50:00.000Z"
+    },
+    {
+      "id": "tutorial-low-power-sleep",
+      "title": "Sleep-cycle tuning for sensor fleets under bursty workloads",
+      "summary": "Measuring wake windows, queue pressure, and interrupt cadence without starving the radio stack.",
+      "category": "Power",
+      "level": "Intermediate",
+      "authorId": null,
+      "authorName": "TRACE_NODE",
+      "createdAt": "2026-03-15T13:10:00.000Z"
+    }
+  ]
+}

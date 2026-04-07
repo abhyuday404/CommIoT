@@ -1,97 +1,209 @@
-import React from 'react';
+import React, { useDeferredValue, useEffect, useState } from 'react';
+import { useAuth } from '../context/useAuth';
+import { forumApi } from '../lib/api';
 
-export function ForumPage() {
+const initialThreadForm = {
+  category: 'Connectivity Protocols',
+  title: '',
+  summary: '',
+  tags: '',
+};
+
+function formatDate(dateString) {
+  return new Intl.DateTimeFormat('en-US', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  }).format(new Date(dateString));
+}
+
+export function ForumPage({ navigate }) {
+  const { user } = useAuth();
+  const [search, setSearch] = useState('');
+  const deferredSearch = useDeferredValue(search);
+  const [sort, setSort] = useState('relevance');
+  const [threads, setThreads] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [form, setForm] = useState(initialThreadForm);
+  const [submitState, setSubmitState] = useState({ busy: false, error: '', success: '' });
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadThreads() {
+      setLoading(true);
+      setError('');
+
+      try {
+        const payload = await forumApi.getThreads({ search: deferredSearch, sort });
+        if (!cancelled) {
+          setThreads(payload.threads);
+        }
+      } catch (requestError) {
+        if (!cancelled) {
+          setError(requestError.message);
+        }
+      } finally {
+        if (!cancelled) {
+          setLoading(false);
+        }
+      }
+    }
+
+    loadThreads();
+    return () => {
+      cancelled = true;
+    };
+  }, [deferredSearch, sort]);
+
+  async function handleThreadSubmit(event) {
+    event.preventDefault();
+    setSubmitState({ busy: true, error: '', success: '' });
+
+    try {
+      await forumApi.createThread({
+        category: form.category,
+        title: form.title,
+        summary: form.summary,
+        tags: form.tags
+          .split(',')
+          .map((tag) => tag.trim())
+          .filter(Boolean),
+      });
+
+      setForm(initialThreadForm);
+      setSubmitState({ busy: false, error: '', success: 'Thread published to the archive.' });
+      const payload = await forumApi.getThreads({ search: deferredSearch, sort });
+      setThreads(payload.threads);
+    } catch (requestError) {
+      setSubmitState({ busy: false, error: requestError.message, success: '' });
+    }
+  }
+
   return (
     <div className="main-content">
       <header className="page-header">
-        <p className="page-eyebrow">ARCHIVE_MANIFEST_2024</p>
-        <h1 className="page-title">COMMUNITY ARCHIVE <span className="text-secondary">(DARK)</span></h1>
+        <p className="page-eyebrow">ARCHIVE_MANIFEST_2026</p>
+        <h1 className="page-title">
+          COMMUNITY ARCHIVE <span className="text-secondary">(LIVE)</span>
+        </h1>
         <p className="page-subtitle" style={{ marginTop: '2rem' }}>
-          The collective technical intelligence of the CommIoT ecosystem. Minimal. Efficient. Absolute. Search through filtered repositories of specialized hardware knowledge.
+          Search persisted discussions, sort real backend records, and publish new technical threads once your operator session is authenticated.
         </p>
       </header>
 
-      <div className="grid-layout" style={{ alignItems: 'flex-end', marginBottom: '4rem' }}>
-        <div className="col-12 lg-col-8">
-          <div style={{ position: 'relative' }}>
-            <span style={{ position: 'absolute', top: '50%', transform: 'translateY(-50%)', left: 0, opacity: 0.5 }}>\O/</span>
-            <input type="text" placeholder="FILTER BY STRING OR HARDWARE ID"
-              style={{ width: '100%', background: 'transparent', border: 'none', borderBottom: '2px solid var(--border-strong)', padding: '1rem 1rem 1rem 2.5rem', color: 'white', fontFamily: 'var(--display)', letterSpacing: '0.1em', fontSize: '0.75rem', outline: 'none' }} />
-          </div>
+      <section className="forum-toolbar">
+        <div className="forum-search">
+          <span className="forum-search-mark">\O/</span>
+          <input
+            type="text"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            placeholder="FILTER BY STRING OR HARDWARE ID"
+            className="terminal-input"
+          />
         </div>
-        <div className="col-12 lg-col-4" style={{ display: 'flex', gap: '2rem', justifyContent: 'flex-end' }}>
-          <button style={{ fontFamily: 'var(--display)', fontSize: '0.6rem', color: 'var(--text)', background: 'none', border: 'none', letterSpacing: '0.1em', cursor: 'pointer' }}>SORT_BY_DATE</button>
-          <button style={{ fontFamily: 'var(--display)', fontSize: '0.6rem', color: 'var(--text)', background: 'none', border: 'none', letterSpacing: '0.1em', cursor: 'pointer' }}>SORT_BY_RELEVANCE</button>
+        <div className="forum-sort">
+          <button className={`sort-button ${sort === 'date' ? 'active' : ''}`} onClick={() => setSort('date')}>
+            SORT_BY_DATE
+          </button>
+          <button className={`sort-button ${sort === 'relevance' ? 'active' : ''}`} onClick={() => setSort('relevance')}>
+            SORT_BY_RELEVANCE
+          </button>
         </div>
-      </div>
+      </section>
 
-      <section className="flex-col gap-2">
-        <div>
-          <h2 className="section-marker">01 // HARDWARE_INTERFACING</h2>
+      <section className="forum-layout">
+        <div className="forum-stream">
+          {error && <div className="status-banner error">{error}</div>}
+          {loading ? <div className="status-banner">SYNCING FORUM STATE...</div> : null}
+          {!loading && threads.length === 0 ? <div className="status-banner">No threads matched the current search.</div> : null}
           <div className="thread-list">
-            <div className="thread-item">
-              <div>
-                <h3 className="thread-title">Optimizing SPI clock speeds for ultra-low power ESP32-C3 sensors</h3>
-                <div className="thread-meta">
-                  <span>USER: K_ALEXANDER</span>
-                  <span>REPLIES: 42</span>
-                  <span>STATUS: RESOLVED</span>
+            {threads.map((thread, index) => (
+              <article className="thread-item thread-card" key={thread.id}>
+                <div>
+                  <div className="thread-section-label">
+                    {String(index + 1).padStart(2, '0')} // {thread.category.toUpperCase()}
+                  </div>
+                  <h3 className="thread-title">{thread.title}</h3>
+                  <p className="thread-summary">{thread.summary}</p>
+                  <div className="thread-meta">
+                    <span>USER: {thread.authorName}</span>
+                    <span>REPLIES: {thread.replyCount}</span>
+                    <span>STATUS: {thread.status}</span>
+                  </div>
+                  {thread.tags?.length ? <div className="thread-tags">{thread.tags.map((tag) => <span key={tag}>{tag}</span>)}</div> : null}
                 </div>
-              </div>
-              <span className="thread-date">24_OCT_2024</span>
-            </div>
-            <div className="thread-item">
-              <div>
-                <h3 className="thread-title">DMA Transfer latency in STM32H7 series: A deep dive into memory contention</h3>
-                <div className="thread-meta">
-                  <span>USER: M_VOID</span>
-                  <span>REPLIES: 156</span>
-                  <span>STATUS: ARCHIVED</span>
-                </div>
-              </div>
-              <span className="thread-date">20_OCT_2024</span>
-            </div>
-            <div className="thread-item">
-              <div>
-                <h3 className="thread-title">Custom bootloader design for encrypted OTA firmware updates</h3>
-                <div className="thread-meta">
-                  <span>USER: SIGMA_9</span>
-                  <span>REPLIES: 89</span>
-                  <span>STATUS: ACTIVE</span>
-                </div>
-              </div>
-              <span className="thread-date">18_OCT_2024</span>
-            </div>
+                <span className="thread-date">{formatDate(thread.createdAt)}</span>
+              </article>
+            ))}
           </div>
         </div>
 
-        <div className="mt-4">
-          <h2 className="section-marker">02 // CONNECTIVITY_PROTOCOLS</h2>
-          <div className="thread-list">
-            <div className="thread-item">
-              <div>
-                <h3 className="thread-title">LoRaWAN vs NB-IoT: Scalability benchmarks for metropolitan smart grids</h3>
-                <div className="thread-meta">
-                  <span>USER: GRID_TECH</span>
-                  <span>REPLIES: 211</span>
-                  <span>STATUS: TRENDING</span>
-                </div>
-              </div>
-              <span className="thread-date">15_OCT_2024</span>
-            </div>
-            <div className="thread-item">
-              <div>
-                <h3 className="thread-title">MQTT 5.0 Shared Subscriptions in high-throughput data pipelines</h3>
-                <div className="thread-meta">
-                  <span>USER: PROTO_J</span>
-                  <span>REPLIES: 34</span>
-                  <span>STATUS: RESOLVED</span>
-                </div>
-              </div>
-              <span className="thread-date">12_OCT_2024</span>
-            </div>
+        <aside className="forum-sidebar">
+          <div className="auth-panel">
+            <p className="page-eyebrow" style={{ marginBottom: '0.75rem' }}>
+              WRITE ACCESS
+            </p>
+            <h2 className="sidebar-title">{user ? 'OPEN NEW THREAD' : 'AUTH REQUIRED'}</h2>
+            <p className="sidebar-copy">
+              {user
+                ? 'Publish a new hardware or telemetry discussion into the archive.'
+                : 'Authenticated operators can publish threads and manage their contribution history from the profile portal.'}
+            </p>
+            {!user ? (
+              <button className="btn-primary" onClick={() => navigate('/profile')}>
+                SIGN IN TO POST
+              </button>
+            ) : (
+              <form className="auth-form" onSubmit={handleThreadSubmit}>
+                <label className="field-label" htmlFor="thread-category">
+                  Category
+                </label>
+                <input
+                  id="thread-category"
+                  className="field-input"
+                  value={form.category}
+                  onChange={(event) => setForm((current) => ({ ...current, category: event.target.value }))}
+                />
+                <label className="field-label" htmlFor="thread-title">
+                  Title
+                </label>
+                <input
+                  id="thread-title"
+                  className="field-input"
+                  value={form.title}
+                  onChange={(event) => setForm((current) => ({ ...current, title: event.target.value }))}
+                />
+                <label className="field-label" htmlFor="thread-summary">
+                  Summary
+                </label>
+                <textarea
+                  id="thread-summary"
+                  className="field-input field-textarea"
+                  value={form.summary}
+                  onChange={(event) => setForm((current) => ({ ...current, summary: event.target.value }))}
+                />
+                <label className="field-label" htmlFor="thread-tags">
+                  Tags
+                </label>
+                <input
+                  id="thread-tags"
+                  className="field-input"
+                  value={form.tags}
+                  onChange={(event) => setForm((current) => ({ ...current, tags: event.target.value }))}
+                  placeholder="mqtt, queueing, qos"
+                />
+                {submitState.error ? <div className="status-banner error compact">{submitState.error}</div> : null}
+                {submitState.success ? <div className="status-banner compact">{submitState.success}</div> : null}
+                <button className="btn-primary" type="submit" disabled={submitState.busy}>
+                  {submitState.busy ? 'PUBLISHING...' : 'PUBLISH THREAD'}
+                </button>
+              </form>
+            )}
           </div>
-        </div>
+        </aside>
       </section>
     </div>
   );
